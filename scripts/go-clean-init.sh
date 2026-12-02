@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Creates a clean-architecture Go REST API project from this template.
 
-if [[ -z "${BASH_VERSION:-}" ]]; then
+# When invoked as `sh script` (macOS /bin/sh is bash in POSIX mode), BASH_VERSION
+# is still set but process substitution and other bashisms are disabled. Re-exec
+# under bash and clear POSIXLY_CORRECT so an exported value cannot loop forever.
+if [[ -z "${BASH_VERSION:-}" || -n "${POSIXLY_CORRECT:-}" ]]; then
+  unset POSIXLY_CORRECT
   exec /usr/bin/env bash "$0" "$@"
 fi
 
@@ -267,15 +271,18 @@ go mod edit -module "$NEW_MODULE"
 go mod edit -go "$GO_VERSION_MAJOR_MINOR"
 
 # Rewrite import paths in source and docs.
-while IFS= read -r -d '' file; do
-  if grep -q "$TEMPLATE_MODULE" "$file" 2>/dev/null; then
-    if sed --version >/dev/null 2>&1; then
-      sed -i "s|${TEMPLATE_MODULE}|${NEW_MODULE}|g" "$file"
-    else
-      sed -i '' "s|${TEMPLATE_MODULE}|${NEW_MODULE}|g" "$file"
+# Prefer a pipe over process substitution so this still works if the script is
+# ever parsed under a stricter shell; the bash re-exec above is the primary fix.
+find . -type f \( -name '*.go' -o -name 'go.mod' -o -name '*.md' -o -name '*.yaml' -o -name '*.yml' -o -name 'Makefile' -o -name 'Dockerfile' \) -print0 |
+  while IFS= read -r -d '' file; do
+    if grep -q "$TEMPLATE_MODULE" "$file" 2>/dev/null; then
+      if sed --version >/dev/null 2>&1; then
+        sed -i "s|${TEMPLATE_MODULE}|${NEW_MODULE}|g" "$file"
+      else
+        sed -i '' "s|${TEMPLATE_MODULE}|${NEW_MODULE}|g" "$file"
+      fi
     fi
-  fi
-done < <(find . -type f \( -name '*.go' -o -name 'go.mod' -o -name '*.md' -o -name '*.yaml' -o -name '*.yml' -o -name 'Makefile' -o -name 'Dockerfile' \) -print0)
+  done
 
 # Stamp AGENTS.md profile.
 AGENTS_FILE="AGENTS.md"
